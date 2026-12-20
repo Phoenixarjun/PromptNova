@@ -14,8 +14,10 @@ class EvaluatePipelineInput(BaseModel):
         None,
         description="Optional: The original, un-refined prompt. Used as a baseline for comparison."
     )
-    selected_model: Optional[Literal["gemini", "mistral", "groq"]] = Field('gemini', description="The selected model provider.")
+    selected_model: Optional[Literal["gemini", "groq", "openrouter", "nvidia", "cloudflare"]] = Field('gemini', description="The selected model provider.")
+    selected_model_name: Optional[str] = Field(None, description="The selected model identifier for the provider.")
     selected_groq_model: Optional[str] = Field(None, description="The selected Groq model, if applicable.")
+    cloudflare_account_id: Optional[str] = Field(None, description="Encrypted Cloudflare Account ID when using Cloudflare.")
     api_key: Optional[str] = Field(None, description="User's encrypted API key for the LLM.")
     password: Optional[str] = Field(None, description="Password to decrypt the user's API key."
     )

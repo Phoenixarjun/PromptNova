@@ -1,5 +1,7 @@
 from langchain_core.prompts import PromptTemplate
 from ..prompt_agent import PromptAgent
+from ..structured_output import invoke_structured_with_fallback
+from src.logger import logger
 from typing import Dict, Optional, List, Any, Literal
 from pydantic import BaseModel, Field
 
@@ -54,13 +56,18 @@ class ProjectEvaluatorAgent(PromptAgent):
 You MUST respond ONLY with a valid JSON object. If the status is "no", the `summary` field is REQUIRED.
 '''
         )
-        chain = evaluation_template | self.structured_llm
         try:
-            response = chain.invoke({
-                "original_user_prompt": original_user_prompt,
-                "updated_project_artifacts": str(updated_project_artifacts),
-                "suggestions": str(suggestions),
-            })
+            response = invoke_structured_with_fallback(
+                llm=self.llm,
+                structured_llm=self.structured_llm,
+                prompt_template=evaluation_template,
+                variables={
+                    "original_user_prompt": original_user_prompt,
+                    "updated_project_artifacts": str(updated_project_artifacts),
+                    "suggestions": str(suggestions),
+                },
+                schema_cls=EvaluationResult,
+            )
             return response.dict()
         except Exception as e:
             logger.error(f"Structured output parsing failed in ProjectEvaluatorAgent: {e}", exc_info=True)

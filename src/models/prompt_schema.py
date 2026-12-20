@@ -2,6 +2,9 @@ from pydantic import BaseModel, Field, validator
 from typing import List, Literal, Optional, Dict, Any
 import json
 
+ProviderType = Literal["gemini", "groq", "openrouter", "nvidia", "cloudflare"]
+
+
 class PromptSchema(BaseModel):
     """Pydantic model for prompt refinement input and output."""
     user_input: str = Field(..., min_length=1, description="The original prompt text provided by the user.")
@@ -25,8 +28,10 @@ class PromptSchema(BaseModel):
     api_key: Optional[str] = Field(None, description="User's API key for the LLM.")
     password: Optional[str] = Field(None, description="Password to decrypt the user's API key.")
     examples: Optional[List[Dict[str, str]]] = Field([], description="List of example input-output pairs.")
-    selected_model: Literal["gemini", "mistral", "groq"] = Field(..., description="The selected model provider.")
+    selected_model: ProviderType = Field(..., description="The selected model provider.")
+    selected_model_name: Optional[str] = Field(None, description="The selected model identifier for the provider.")
     selected_groq_model: Optional[str] = Field(None, description="The selected Groq model, if applicable.")
+    cloudflare_account_id: Optional[str] = Field(None, description="Encrypted Cloudflare Account ID when using Cloudflare.")
 
     class Config:
         json_encoders = {
@@ -42,8 +47,10 @@ class UpdatePromptSchema(BaseModel):
     framework: Optional[str] = Field(None, description="The single prompt refinement framework to apply.")
     api_key: Optional[str] = Field(None, description="User's encrypted API key for the LLM.")
     password: Optional[str] = Field(None, description="Password to decrypt the user's API key.")
-    selected_model: Optional[Literal["gemini", "mistral", "groq"]] = Field('gemini', description="The selected model provider.")
+    selected_model: Optional[ProviderType] = Field('gemini', description="The selected model provider.")
+    selected_model_name: Optional[str] = Field(None, description="The selected model identifier for the provider.")
     selected_groq_model: Optional[str] = Field(None, description="The selected Groq model, if applicable.")
+    cloudflare_account_id: Optional[str] = Field(None, description="Encrypted Cloudflare Account ID when using Cloudflare.")
 
 
 class UpdateProjectSchema(BaseModel):
@@ -53,8 +60,10 @@ class UpdateProjectSchema(BaseModel):
     user_feedback: str = Field(..., description="The user's free-text feedback for improvement.")
     api_key: Optional[str] = Field(None, description="User's encrypted API key for the LLM.")
     password: Optional[str] = Field(None, description="Password to decrypt the user's API key.")
-    selected_model: Optional[Literal["gemini", "mistral", "groq"]] = Field('gemini', description="The selected model provider.")
+    selected_model: Optional[ProviderType] = Field('gemini', description="The selected model provider.")
+    selected_model_name: Optional[str] = Field(None, description="The selected model identifier for the provider.")
     selected_groq_model: Optional[str] = Field(None, description="The selected Groq model, if applicable.")
+    cloudflare_account_id: Optional[str] = Field(None, description="Encrypted Cloudflare Account ID when using Cloudflare.")
 
     @validator('project_artifacts', pre=True)
     def parse_project_artifacts(cls, v):
@@ -71,5 +80,7 @@ class PickAgentSchema(BaseModel):
     examples: Optional[List[Dict[str, str]]] = []
     api_key: Optional[str] = None
     password: Optional[str] = None
-    selected_model: str
+    selected_model: ProviderType
+    selected_model_name: Optional[str] = None
     selected_groq_model: Optional[str] = None
+    cloudflare_account_id: Optional[str] = None

@@ -1,5 +1,6 @@
 from langchain_core.prompts import PromptTemplate
 from ..prompt_agent import PromptAgent
+from ..structured_output import invoke_structured_with_fallback
 from typing import Optional, List, Any
 from pydantic import BaseModel, Field
 
@@ -53,14 +54,19 @@ class FeedbackAnalyzerAgent(PromptAgent):
 
 Your output must be a JSON object.'''
         )
-        chain = analyzer_template | self.structured_llm
-        return chain.invoke({
-            "original_prompt": original_prompt,
-            "final_prompt": final_prompt,
-            "user_feedback": user_feedback,
-            "style": str(style) if style else "Not specified",
-            "framework": framework if framework else "Not specified",
-        })
+        return invoke_structured_with_fallback(
+            llm=self.llm,
+            structured_llm=self.structured_llm,
+            prompt_template=analyzer_template,
+            variables={
+                "original_prompt": original_prompt,
+                "final_prompt": final_prompt,
+                "user_feedback": user_feedback,
+                "style": str(style) if style else "Not specified",
+                "framework": framework if framework else "Not specified",
+            },
+            schema_cls=ReviewSuggestions,
+        )
 
     def refine(self, user_input: str, **kwargs) -> str:
         raise NotImplementedError("FeedbackAnalyzerAgent uses the 'analyze' method, not 'refine'.")
