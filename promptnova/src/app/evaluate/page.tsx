@@ -9,6 +9,14 @@ import { EvaluateHero } from '@/components/evaluate/EvaluateHero';
 import { EvaluateResultDisplay } from '@/components/evaluate/EvaluateResultDisplay';
 import { Sidebar } from '@/components/Home/Sidebar';
 import { RefreshCw, Eye, EyeOff } from 'lucide-react';
+import {
+  API_BASE_URL,
+  DEFAULT_PROVIDER,
+  getDefaultModelForProvider,
+  getApiKeyStorageKey,
+  getProviderCredentials,
+  setPasswordCookie,
+} from '@/data/providersConfig';
 
 
 interface FullEvaluationResult {
@@ -44,24 +52,14 @@ interface FullEvaluationResult {
   };
 }
 
-const getCookie = (name: string): string | null => {
-  if (typeof document === 'undefined') return null;
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
-  return null;
-};
-
-const getStorageKey = (model: string) => `${model}_api_key_encrypted`;
-
 const EvaluatePage = () => {
   const [promptToEvaluate, setPromptToEvaluate] = useState('');
   const [initialPrompt, setInitialPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<FullEvaluationResult | null>(null);
-  const [selectedModel, setSelectedModel] = useState('gemini');
-  const [selectedGroqModel, setSelectedGroqModel] = useState('llama3-8b-8192');
+  const [selectedProvider, setSelectedProvider] = useState<string>(DEFAULT_PROVIDER);
+  const [selectedModel, setSelectedModel] = useState<string>(() => getDefaultModelForProvider(DEFAULT_PROVIDER));
   const [isReauthenticating, setIsReauthenticating] = useState(false);
   const [reauthPassword, setReauthPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -73,18 +71,13 @@ const EvaluatePage = () => {
       return;
     }
 
-    const storageKey = getStorageKey(selectedModel);
-    const passwordCookieName = `api_key_password_${selectedModel}`;
+    const { encryptedApiKey, encryptedAccountId, password, needsReauth } = getProviderCredentials(selectedProvider);
 
-    const encryptedApiKey = localStorage.getItem(storageKey);
-    const password = getCookie(passwordCookieName);
-
-    if (encryptedApiKey && !password) {
+    if (needsReauth) {
       setIsReauthenticating(true);
       setError('Your session has expired. Please re-enter your password.');
       return;
     }
-    //
 
     setIsLoading(true);
     setError(null);
@@ -92,16 +85,18 @@ const EvaluatePage = () => {
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
+      const timeoutId = setTimeout(() => controller.abort(), 300000);
 
-      const response = await fetch('https://promptnova.onrender.com/evaluate', {
+      const response = await fetch(`${API_BASE_URL}/evaluate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt_to_evaluate: promptToEvaluate,
           initial_prompt: initialPrompt || null,
-          selected_model: selectedModel,
-          selected_groq_model: selectedGroqModel,
+          selected_model: selectedProvider,
+          selected_model_name: selectedModel,
+          selected_groq_model: selectedProvider === 'groq' ? selectedModel : null,
+          cloudflare_account_id: encryptedAccountId,
           api_key: encryptedApiKey,
           password: password,
         }),
@@ -137,7 +132,7 @@ const EvaluatePage = () => {
     setIsLoading(true);
     setError('');
 
-    const storageKey = getStorageKey(selectedModel);
+    const storageKey = getApiKeyStorageKey(selectedProvider);
     const encryptedKey = localStorage.getItem(storageKey);
     if (!encryptedKey) {
       setError("Encrypted key not found. Please save it again in Settings.");
@@ -153,12 +148,11 @@ const EvaluatePage = () => {
         throw new Error('Incorrect password.');
       }
 
-      const passwordCookieName = `api_key_password_${selectedModel}`;
-      document.cookie = `${passwordCookieName}=${reauthPassword};max-age=${7 * 24 * 60 * 60};path=/;SameSite=Lax`;
+      setPasswordCookie(selectedProvider, reauthPassword);
 
       setIsReauthenticating(false);
       setReauthPassword('');
-      // await handleSubmit(e);
+      setIsLoading(false);
 
     } catch {
       setError("Decryption failed. Incorrect password.");
@@ -198,10 +192,10 @@ const EvaluatePage = () => {
       )}
       <div className="flex flex-1 flex-col md:flex-row">
         <Sidebar
+          selectedProvider={selectedProvider}
+          setSelectedProvider={setSelectedProvider}
           selectedModel={selectedModel}
           setSelectedModel={setSelectedModel}
-          selectedGroqModel={selectedGroqModel}
-          setSelectedGroqModel={setSelectedGroqModel}
         />
         <main className="flex-1 bg-gray-50 dark:bg-gray-800/50 p-6 md:p-10">
           <div className="mx-auto max-w-4xl">

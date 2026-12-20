@@ -8,14 +8,15 @@ import { AlertCircle } from "lucide-react";
 import { ProjectManiaResultDisplay, ProjectManiaMetadata } from '@/components/ProjectMania/ProjectManiaResultDisplay';
 import { Sidebar } from '@/components/Home/Sidebar';
 import Navbar from '@/components/Navbar';
+import { DEFAULT_PROVIDER, getDefaultModelForProvider } from '@/data/providersConfig';
 
 export default function ProjectManiaPage() {
   const [result, setResult] = useState('');
   const [metadata, setMetadata] = useState<ProjectManiaMetadata | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [selectedModel, setSelectedModel] = useState('gemini');
-  const [selectedGroqModel, setSelectedGroqModel] = useState('llama3-8b-8192');
+  const [selectedProvider, setSelectedProvider] = useState<string>(DEFAULT_PROVIDER);
+  const [selectedModel, setSelectedModel] = useState<string>(() => getDefaultModelForProvider(DEFAULT_PROVIDER));
   const [templateType, setTemplateType] = useState<'general' | 'crewai' | 'autogen'>('general');
 
   return (
@@ -23,10 +24,10 @@ export default function ProjectManiaPage() {
       <Navbar />
       <div className="flex flex-1 flex-col md:flex-row">
         <Sidebar
+          selectedProvider={selectedProvider}
+          setSelectedProvider={setSelectedProvider}
           selectedModel={selectedModel}
           setSelectedModel={setSelectedModel}
-          selectedGroqModel={selectedGroqModel}
-          setSelectedGroqModel={setSelectedGroqModel}
         />
         <main className="flex-1 bg-gray-50 dark:bg-gray-800/50 p-10">
             {/* Hero Section */}
@@ -56,8 +57,8 @@ export default function ProjectManiaPage() {
               setIsLoading={setIsLoading}
               setError={setError}
               isLoading={isLoading}
+              selectedProvider={selectedProvider}
               selectedModel={selectedModel}
-              selectedGroqModel={selectedGroqModel}
               templateType={templateType}
               setTemplateType={setTemplateType}
             />

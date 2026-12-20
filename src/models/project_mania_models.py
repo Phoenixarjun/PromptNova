@@ -9,8 +9,10 @@ class ProjectManiaSchema(BaseModel):
     prompt_length: Literal["low", "medium", "high"] = Field("medium", description="Desired length/verbosity of the generated template.")
     api_key: Optional[str] = Field(None, description="User's API key.")
     password: Optional[str] = Field(None, description="Password to decrypt the API key.")
-    selected_model: Optional[str] = Field("gemini", description="Selected LLM provider.")
+    selected_model: Optional[Literal["gemini", "groq", "openrouter", "nvidia", "cloudflare"]] = Field("gemini", description="Selected LLM provider.")
+    selected_model_name: Optional[str] = Field(None, description="Selected model identifier for the provider.")
     selected_groq_model: Optional[str] = Field(None, description="Selected Groq model.")
+    cloudflare_account_id: Optional[str] = Field(None, description="Encrypted Cloudflare Account ID when using Cloudflare.")
 
 class ProjectManiaResponse(BaseModel):
     """Output schema for Project Mania generation."""
