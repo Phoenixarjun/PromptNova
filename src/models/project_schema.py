@@ -7,8 +7,10 @@ class ProjectManagerInput(BaseModel):
     framework: Literal["project_manager"] = "project_manager"
     api_key: Optional[str] = Field(None, description="API key for the selected model provider.")
     password: Optional[str] = Field(None, description="Password for decrypting the API key.")
-    selected_model: Optional[str] = Field("gemini", description="The model provider to use (e.g., 'gemini', 'groq', 'mistral').")
-    selected_groq_model: Optional[str] = Field("llama3-8b-8192", description="The specific Groq model to use.")
+    selected_model: Optional[Literal["gemini", "groq", "openrouter", "nvidia", "cloudflare"]] = Field("gemini", description="The model provider to use.")
+    selected_model_name: Optional[str] = Field(None, description="The specific model to use.")
+    selected_groq_model: Optional[str] = Field("llama-3.3-70b-versatile", description="The specific Groq model to use.")
+    cloudflare_account_id: Optional[str] = Field(None, description="Encrypted Cloudflare Account ID when using Cloudflare.")
     
     user_input: str = Field(..., description="The user's core idea or problem statement for the project.")
     objective: Optional[str] = Field(None, description="The goal of the project.")

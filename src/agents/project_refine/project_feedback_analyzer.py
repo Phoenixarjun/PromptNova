@@ -1,5 +1,6 @@
 from langchain_core.prompts import PromptTemplate
 from ..prompt_agent import PromptAgent
+from ..structured_output import invoke_structured_with_fallback
 from typing import Optional, List, Any, Dict
 from pydantic import BaseModel, Field
 
@@ -50,12 +51,17 @@ class ProjectFeedbackAnalyzerAgent(PromptAgent):
 Your output must be a JSON object conforming to the required schema.
 '''
         )
-        chain = analyzer_template | self.structured_llm
-        return chain.invoke({
-            "original_user_prompt": original_user_prompt,
-            "project_artifacts": str(project_artifacts),
-            "user_feedback": user_feedback,
-        })
+        return invoke_structured_with_fallback(
+            llm=self.llm,
+            structured_llm=self.structured_llm,
+            prompt_template=analyzer_template,
+            variables={
+                "original_user_prompt": original_user_prompt,
+                "project_artifacts": str(project_artifacts),
+                "user_feedback": user_feedback,
+            },
+            schema_cls=ReviewSuggestions,
+        )
 
     def refine(self, user_input: str, **kwargs) -> str:
         raise NotImplementedError("ProjectFeedbackAnalyzerAgent uses the 'analyze' method, not 'refine'.")

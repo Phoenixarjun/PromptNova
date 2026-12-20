@@ -205,7 +205,8 @@ class PromptPipeline:
                 refined_responses=all_prompts,
                 type_prompts=state["type_prompts"],
                 user_input=state["prompt_input"].user_input,
-                framework=state["prompt_input"].framework
+                framework=state["prompt_input"].framework,
+                selected_model=state["prompt_input"].selected_model,
             )
             logger.info(f"Final output: {output_str}")
             return {"output_str": output_str}

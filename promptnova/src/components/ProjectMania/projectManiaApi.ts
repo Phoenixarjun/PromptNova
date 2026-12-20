@@ -1,3 +1,5 @@
+import { API_BASE_URL } from '@/data/providersConfig';
+
 export interface ProjectManiaRequest {
   intent: string;
   variables: string[];
@@ -6,7 +8,9 @@ export interface ProjectManiaRequest {
   api_key?: string | null;
   password?: string | null;
   selected_model?: string;
+  selected_model_name?: string | null;
   selected_groq_model?: string | null;
+  cloudflare_account_id?: string | null;
 }
 
 export interface ProjectManiaResponse {
@@ -21,7 +25,7 @@ export const generateProjectManiaTemplate = async (
   const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
 
   try {
-    const response = await fetch('https://promptnova.onrender.com/project-mania/generate', {
+    const response = await fetch(`${API_BASE_URL}/project-mania/generate`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

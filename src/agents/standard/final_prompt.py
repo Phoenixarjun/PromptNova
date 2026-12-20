@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from src.logger import logger
 from ..prompt_agent import PromptAgent
 from ..refine.update_evaluator import UpdateEvaluator
+from ..structured_output import ainvoke_structured_with_fallback
 
 
 class PromptOutput(BaseModel):
@@ -73,8 +74,7 @@ You are a world-class prompt engineer with 20+ years of experience. Your task is
 {{user_input}}
 '''
 
-        # Model-specific output instructions
-        if selected_model.lower() == "groq":
+        if selected_model.lower() in {"groq", "openrouter", "nvidia", "cloudflare"}:
             output_instructions = '''
 **Output Format:**
 Respond ONLY with a valid JSON object.
@@ -99,40 +99,27 @@ Your JSON object must have exactly two keys:
             template=final_template
         )
 
-        response: PromptOutput
-
-        if selected_model.lower() == "groq":
-            logger.info("Using Groq model (no JSON fences)...")
-            chain = integration_template | self.llm
-            response_content = await chain.ainvoke({
-                "framework_response": framework_response,
-                "type_prompts": type_prompts_str,
-                "user_input": user_input,
-                "framework": framework
-            })
-
-            raw_json_str = getattr(response_content, "content", str(response_content)).strip()
-            raw_json_str = re.sub(r'```json|```', '', raw_json_str).strip()
-
-            try:
-                response_data = json.loads(raw_json_str)
-                response = PromptOutput(**response_data)
-            except (json.JSONDecodeError, TypeError) as e:
-                logger.error(f"Failed to parse Groq JSON: {e}")
-                logger.error(f"Raw response: {raw_json_str}")
-                return {
-                    "refined_prompt": "Error: Could not parse model output.",
-                    "explanation": f"The Groq model returned malformed JSON. Raw output: {raw_json_str}"
-                }
-        else:
-            logger.info("Using structured output model...")
-            chain = integration_template | self.structured_llm
-            response = await chain.ainvoke({
-                "framework_response": framework_response,
-                "type_prompts": type_prompts_str,
-                "user_input": user_input,
-                "framework": framework
-            })
+        prefer_structured = selected_model.lower() not in {"groq", "openrouter", "nvidia", "cloudflare"}
+        try:
+            response = await ainvoke_structured_with_fallback(
+                llm=self.llm,
+                structured_llm=self.structured_llm,
+                prompt_template=integration_template,
+                variables={
+                    "framework_response": framework_response,
+                    "type_prompts": type_prompts_str,
+                    "user_input": user_input,
+                    "framework": framework,
+                },
+                schema_cls=PromptOutput,
+                prefer_structured=prefer_structured,
+            )
+        except Exception as e:
+            logger.error(f"Failed to parse FinalPrompt JSON: {e}")
+            return {
+                "refined_prompt": "Error: Could not parse model output.",
+                "explanation": f"The model returned malformed JSON: {str(e)}"
+            }
 
         refined_prompt = response.refined_prompt.strip()
         explanation = response.explanation.strip()

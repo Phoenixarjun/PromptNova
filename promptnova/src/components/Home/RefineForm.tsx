@@ -2,6 +2,12 @@
 import React, { useState } from 'react';
 import { RefreshCw, Eye, EyeOff } from 'lucide-react';
 import CryptoJS from 'crypto-js';
+import {
+  API_BASE_URL,
+  getApiKeyStorageKey,
+  getProviderCredentials,
+  setPasswordCookie,
+} from '@/data/providersConfig';
 
 interface RefineFormProps {
   originalPrompt: string;
@@ -10,8 +16,8 @@ interface RefineFormProps {
   onRefined: (newPrompt: string) => void;
   style: string[];
   framework: string | null;
+  selectedProvider: string;
   selectedModel: string;
-  selectedGroqModel: string;
   promptMode: 'task' | 'project';
 }
 
@@ -22,7 +28,9 @@ interface ProjectUpdatePayload {
   api_key: string | null;
   password: string | null;
   selected_model: string;
-  selected_groq_model: string;
+  selected_model_name: string;
+  selected_groq_model: string | null;
+  cloudflare_account_id: string | null;
 }
 
 interface TaskUpdatePayload {
@@ -34,15 +42,10 @@ interface TaskUpdatePayload {
   style: string[];
   framework: string | null;
   selected_model: string;
-  selected_groq_model: string;
+  selected_model_name: string;
+  selected_groq_model: string | null;
+  cloudflare_account_id: string | null;
 }
-
-const getCookie = (name: string): string | null => {
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
-  return null;
-};
 
 export const RefineForm: React.FC<RefineFormProps> = ({
   originalPrompt,
@@ -51,8 +54,8 @@ export const RefineForm: React.FC<RefineFormProps> = ({
   onRefined,
   style,
   framework,
+  selectedProvider,
   selectedModel,
-  selectedGroqModel,
   promptMode
 }) => {
   const [feedback, setFeedback] = useState('');
@@ -70,13 +73,9 @@ export const RefineForm: React.FC<RefineFormProps> = ({
       return;
     }
 
-    const storageKey = `${selectedModel}_api_key_encrypted`;
-    const passwordCookieName = `api_key_password_${selectedModel}`;
+    const { encryptedApiKey, encryptedAccountId, password, needsReauth } = getProviderCredentials(selectedProvider);
 
-    const encryptedApiKey = localStorage.getItem(storageKey);
-    const password = getCookie(passwordCookieName);
-
-    if (encryptedApiKey && !password) {
+    if (needsReauth) {
       setIsReauthenticating(true);
       return;
     }
@@ -89,7 +88,7 @@ export const RefineForm: React.FC<RefineFormProps> = ({
 
 
     if (promptMode === 'project') {
-      endpoint = 'https://promptnova.onrender.com/project_update';
+      endpoint = `${API_BASE_URL}/project_update`;
       try {
         payload = {
           original_user_prompt: originalPrompt,
@@ -97,8 +96,10 @@ export const RefineForm: React.FC<RefineFormProps> = ({
           user_feedback: feedback,
           api_key: encryptedApiKey,
           password: password,
-          selected_model: selectedModel,
-          selected_groq_model: selectedGroqModel,
+          selected_model: selectedProvider,
+          selected_model_name: selectedModel,
+          selected_groq_model: selectedProvider === 'groq' ? selectedModel : null,
+          cloudflare_account_id: encryptedAccountId,
         };
       } catch {
         setError("Failed to parse project artifacts. The format is invalid.");
@@ -106,7 +107,7 @@ export const RefineForm: React.FC<RefineFormProps> = ({
         return;
       }
     } else {
-      endpoint = 'https://promptnova.onrender.com/update_prompt';
+      endpoint = `${API_BASE_URL}/update_prompt`;
       payload = {
         original_prompt: originalPrompt,
         final_prompt: finalPrompt,
@@ -115,8 +116,10 @@ export const RefineForm: React.FC<RefineFormProps> = ({
         password: password,
         style: style,
         framework: framework,
-        selected_model: selectedModel,
-        selected_groq_model: selectedGroqModel,
+        selected_model: selectedProvider,
+        selected_model_name: selectedModel,
+        selected_groq_model: selectedProvider === 'groq' ? selectedModel : null,
+        cloudflare_account_id: encryptedAccountId,
       };
     }
 
@@ -163,7 +166,7 @@ export const RefineForm: React.FC<RefineFormProps> = ({
     setIsLoading(true);
     setError('');
 
-    const storageKey = `${selectedModel}_api_key_encrypted`;
+    const storageKey = getApiKeyStorageKey(selectedProvider);
     const encryptedKey = localStorage.getItem(storageKey);
     if (!encryptedKey) {
       setError("Encrypted key not found. Please save it again in Settings.");
@@ -179,8 +182,7 @@ export const RefineForm: React.FC<RefineFormProps> = ({
         throw new Error('Incorrect password.');
       }
 
-      const passwordCookieName = `api_key_password_${selectedModel}`;
-      document.cookie = `${passwordCookieName}=${reauthPassword};max-age=${7 * 24 * 60 * 60};path=/;SameSite=Lax`;
+      setPasswordCookie(selectedProvider, reauthPassword);
 
       setIsReauthenticating(false);
       await handleRefine(e);

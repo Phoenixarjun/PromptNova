@@ -1,5 +1,6 @@
 from langchain_core.prompts import PromptTemplate
 from ..prompt_agent import PromptAgent
+from ..structured_output import invoke_structured_with_fallback
 from typing import Dict, Optional, List, Literal, Any
 from src.logger import logger
 from pydantic import BaseModel, Field
@@ -76,15 +77,20 @@ You MUST respond ONLY with a valid JSON object. If the status is "no", the `summ
 }}
 ```'''
         )
-        chain = evaluation_template | self.structured_llm
         try:
-            response = chain.invoke({
-                "user_prompt": user_prompt,
-                "generated_prompt": generated_prompt,
-                "suggestions": str(suggestions),
-                "style": str(style) if style else "Not specified",
-                "framework": framework if framework else "Not specified",
-            })
+            response = invoke_structured_with_fallback(
+                llm=self.llm,
+                structured_llm=self.structured_llm,
+                prompt_template=evaluation_template,
+                variables={
+                    "user_prompt": user_prompt,
+                    "generated_prompt": generated_prompt,
+                    "suggestions": str(suggestions),
+                    "style": str(style) if style else "Not specified",
+                    "framework": framework if framework else "Not specified",
+                },
+                schema_cls=EvaluationResult,
+            )
             return response.dict()
         except Exception as e:
             logger.error(f"Structured output parsing failed in UpdateEvaluator: {e}", exc_info=True)

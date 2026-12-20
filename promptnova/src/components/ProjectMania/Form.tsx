@@ -11,6 +11,11 @@ import { FormField } from '../evaluate/FormField';
 import CryptoJS from 'crypto-js';
 
 import { ProjectManiaMetadata } from './ProjectManiaResultDisplay';
+import {
+  getApiKeyStorageKey,
+  getProviderCredentials,
+  setPasswordCookie,
+} from '@/data/providersConfig';
 
 interface ProjectManiaFormProps {
   setResult: (result: string) => void;
@@ -18,8 +23,8 @@ interface ProjectManiaFormProps {
   setIsLoading: (loading: boolean) => void;
   setError: (error: string) => void;
   isLoading: boolean;
+  selectedProvider: string;
   selectedModel: string;
-  selectedGroqModel: string;
   templateType: 'general' | 'crewai' | 'autogen';
   setTemplateType: (type: 'general' | 'crewai' | 'autogen') => void;
 }
@@ -30,8 +35,8 @@ export const ProjectManiaForm: React.FC<ProjectManiaFormProps> = ({
   setIsLoading,
   setError,
   isLoading,
+  selectedProvider,
   selectedModel,
-  selectedGroqModel,
   templateType,
   setTemplateType
 }) => {
@@ -45,16 +50,6 @@ export const ProjectManiaForm: React.FC<ProjectManiaFormProps> = ({
   const [isReauthenticating, setIsReauthenticating] = useState(false);
   const [reauthPassword, setReauthPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-
-  const getCookie = (name: string): string | null => {
-    if (typeof document === 'undefined') return null;
-    const value = `; ${document.cookie}`;
-    const parts = value.split(`; ${name}=`);
-    if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
-    return null;
-  };
-
-  const getStorageKey = (model: string) => `${model}_api_key_encrypted`;
 
   const handleAddVariable = () => {
     if (newVariable.trim()) {
@@ -76,7 +71,7 @@ export const ProjectManiaForm: React.FC<ProjectManiaFormProps> = ({
     // Don't set global loading here to keep the modal interactive, or handle carefully
     // But we can set a local loading state if we wanted. For now, we just verify.
     
-    const storageKey = getStorageKey(selectedModel);
+    const storageKey = getApiKeyStorageKey(selectedProvider);
     const encryptedKey = localStorage.getItem(storageKey);
     if (!encryptedKey) {
         setError("Encrypted key not found. Please save it again in Settings.");
@@ -91,8 +86,7 @@ export const ProjectManiaForm: React.FC<ProjectManiaFormProps> = ({
             throw new Error('Incorrect password.');
         }
 
-        const passwordCookieName = `api_key_password_${selectedModel}`;
-        document.cookie = `${passwordCookieName}=${reauthPassword};max-age=${7 * 24 * 60 * 60};path=/;SameSite=Lax`;
+        setPasswordCookie(selectedProvider, reauthPassword);
         
         setIsReauthenticating(false);
         setReauthPassword('');
@@ -112,19 +106,18 @@ export const ProjectManiaForm: React.FC<ProjectManiaFormProps> = ({
     setResult('');
     setMetadata(null);
 
-    const storageKey = getStorageKey(selectedModel);
-    const passwordCookieName = `api_key_password_${selectedModel}`;
-    const encryptedApiKey = localStorage.getItem(storageKey);
-    const password = passwordOverride || getCookie(passwordCookieName);
+    const { encryptedApiKey, encryptedAccountId, password } = getProviderCredentials(selectedProvider);
 
     const payload: ProjectManiaRequest = {
       intent,
       variables,
       template_type: templateType,
       api_key: encryptedApiKey,
-      password: password,
-      selected_model: selectedModel,
-      selected_groq_model: selectedGroqModel,
+      password: passwordOverride || password,
+      selected_model: selectedProvider,
+      selected_model_name: selectedModel,
+      selected_groq_model: selectedProvider === 'groq' ? selectedModel : null,
+      cloudflare_account_id: encryptedAccountId,
       prompt_length: promptLength
     };
 
@@ -147,12 +140,9 @@ export const ProjectManiaForm: React.FC<ProjectManiaFormProps> = ({
       return;
     }
 
-    const storageKey = getStorageKey(selectedModel);
-    const passwordCookieName = `api_key_password_${selectedModel}`;
-    const encryptedApiKey = localStorage.getItem(storageKey);
-    const password = getCookie(passwordCookieName);
+    const { needsReauth, password } = getProviderCredentials(selectedProvider);
 
-    if (encryptedApiKey && !password) {
+    if (needsReauth) {
       setIsReauthenticating(true);
       setError('Your session has expired. Please re-enter your password.');
       return;

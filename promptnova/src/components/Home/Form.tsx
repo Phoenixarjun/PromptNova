@@ -30,6 +30,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  API_BASE_URL,
+  getApiKeyStorageKey,
+  getProviderCredentials,
+  setPasswordCookie,
+} from '@/data/providersConfig';
 
 interface ProjectParams {
   [key: string]: string;
@@ -41,8 +47,8 @@ interface FormProps {
   setIsLoading: (loading: boolean) => void;
   setError: (error: string) => void;
   isLoading: boolean;
+  selectedProvider: string;
   selectedModel: string;
-  selectedGroqModel: string;
 }
 
 interface SpeechRecognitionEvent extends Event {
@@ -96,16 +102,7 @@ declare global {
   }
 }
 
-const getCookie = (name: string): string | null => {
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
-  return null;
-};
-
-const getStorageKey = (model: string) => `${model}_api_key_encrypted`;
-
-export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, setError, isLoading, selectedModel, selectedGroqModel }) => {
+export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, setError, isLoading, selectedProvider, selectedModel }) => {
   const [promptText, setPromptText] = useState('');
   const [examples, setExamples] = useState<Example[]>([]);
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
@@ -362,13 +359,9 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
     setIsPicking(true);
     setError('');
 
-    const storageKey = getStorageKey(selectedModel);
-    const passwordCookieName = `api_key_password_${selectedModel}`;
+    const { encryptedApiKey, encryptedAccountId, password, needsReauth } = getProviderCredentials(selectedProvider);
 
-    const encryptedApiKey = localStorage.getItem(storageKey);
-    const password = getCookie(passwordCookieName);
-
-    if (encryptedApiKey && !password) {
+    if (needsReauth) {
       setIsReauthenticating(true);
       setIsPicking(false);
       return;
@@ -379,15 +372,17 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
       examples: examples.map(ex => ({ input: ex.input, output: ex.output })).filter(ex => ex.input && ex.output),
       api_key: encryptedApiKey,
       password: password,
-      selected_model: selectedModel,
-      selected_groq_model: selectedGroqModel,
+      selected_model: selectedProvider,
+      selected_model_name: selectedModel,
+      selected_groq_model: selectedProvider === 'groq' ? selectedModel : null,
+      cloudflare_account_id: encryptedAccountId,
     };
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
+      const timeoutId = setTimeout(() => controller.abort(), 300000);
 
-      const response = await fetch('https://promptnova.onrender.com/pick_agent', {
+      const response = await fetch(`${API_BASE_URL}/pick_agent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -421,13 +416,9 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
     setIsLoading(true);
     setError('');
 
-    const storageKey = getStorageKey(selectedModel);
-    const passwordCookieName = `api_key_password_${selectedModel}`;
+    const { encryptedApiKey, encryptedAccountId, password, needsReauth } = getProviderCredentials(selectedProvider);
 
-    const encryptedApiKey = localStorage.getItem(storageKey);
-    const password = getCookie(passwordCookieName);
-
-    if (encryptedApiKey && !password) {
+    if (needsReauth) {
       setIsReauthenticating(true);
       setResult('');
       setIsLoading(false);
@@ -435,7 +426,7 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
     }
 
     let finalPromptText = promptText;
-    let endpoint = 'https://promptnova.onrender.com/refine';
+    let endpoint = `${API_BASE_URL}/refine`;
 
     if (settingMode === 'expert+') {
       const cleanParams: AdvancedParams = { types: {}, framework: {} };
@@ -469,14 +460,14 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
     }
 
     if (promptMode === 'project') {
-      endpoint = 'https://promptnova.onrender.com/project';
+      endpoint = `${API_BASE_URL}/project`;
       if (settingMode === 'expert+') {
         const cleanProjectParams = Object.fromEntries(Object.entries(projectParams).filter(([, v]) => v));
         finalPromptText = `Project Details:\n${JSON.stringify(cleanProjectParams, null, 2)}\n\n---\n\n${promptText}`;
       }
     }
 
-    if (selectedModel === 'groq') {
+    if (selectedProvider === 'groq') {
       finalPromptText += "\n\n---\nInstruction: For better clarity, your entire response must be a single, raw JSON object. Do not use tools, functions, or markdown formatting like ```json. Your output should start with { and end with }.";
     }
 
@@ -487,8 +478,10 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
       framework: selectedFramework,
       api_key: encryptedApiKey,
       password: password,
-      selected_model: selectedModel,
-      selected_groq_model: selectedGroqModel,
+      selected_model: selectedProvider,
+      selected_model_name: selectedModel,
+      selected_groq_model: selectedProvider === 'groq' ? selectedModel : null,
+      cloudflare_account_id: encryptedAccountId,
     };
 
     if (promptMode === 'project') {
@@ -556,7 +549,7 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
     }
     setReauthError('');
 
-    const storageKey = getStorageKey(selectedModel);
+    const storageKey = getApiKeyStorageKey(selectedProvider);
     const encryptedKey = localStorage.getItem(storageKey);
     if (!encryptedKey) {
       setReauthError("Encrypted key not found. Please save it again in Settings.");
@@ -571,8 +564,7 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
         throw new Error('Incorrect password.');
       }
 
-      const passwordCookieName = `api_key_password_${selectedModel}`;
-      document.cookie = `${passwordCookieName}=${reauthPassword};max-age=${7 * 24 * 60 * 60};path=/;SameSite=Lax`;
+      setPasswordCookie(selectedProvider, reauthPassword);
 
       setIsReauthenticating(false);
       setReauthPassword('');
@@ -642,8 +634,8 @@ export const Form: React.FC<FormProps> = ({ result, setResult, setIsLoading, set
         onRefined={(newPrompt) => { setResult(newPrompt); }}
         style={selectedTypes}
         framework={selectedFramework}
+        selectedProvider={selectedProvider}
         selectedModel={selectedModel}
-        selectedGroqModel={selectedGroqModel}
         promptMode={promptMode}
       />}
       <form onSubmit={handleSubmit}>
